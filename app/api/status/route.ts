@@ -28,6 +28,14 @@ export async function GET() {
       logs: config.demo || Boolean(config.workspaceId),
       customBlocks: config.demo || Boolean(config.wafPolicyName),
     },
+    npmplus: {
+      configured: Boolean(config.npmplusAccessLog),
+      logDir: config.npmplusLogDir,
+      accessLog: config.npmplusAccessLog,
+      errorLog: config.npmplusErrorLog,
+      blockFile: config.npmplusBlockFile,
+      reloadConfigured: Boolean(config.npmplusReloadCommand),
+    },
   };
 
   return NextResponse.json(body);

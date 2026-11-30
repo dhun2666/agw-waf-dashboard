@@ -138,9 +138,98 @@ export interface DashboardStatus {
     metricsEndpoint: string;
     logSchema: string;
   };
+  npmplus: {
+    configured: boolean;
+    logDir: string;
+    accessLog: string;
+    errorLog: string;
+    blockFile: string;
+    reloadConfigured: boolean;
+  };
   features: {
     metrics: boolean;
     logs: boolean;
     customBlocks: boolean;
   };
+}
+
+export interface NpmplusAccessLogRow {
+  time: string;
+  host: string;
+  clientIp: string;
+  requestTime: number;
+  method: string;
+  uri: string;
+  protocol: string;
+  status: number;
+  bodyBytes: number;
+  sentBytes: number;
+  referer: string;
+  userAgent: string;
+}
+
+export interface NpmplusErrorLogRow {
+  time: string;
+  level: string;
+  message: string;
+  client: string;
+  server: string;
+  raw: string;
+}
+
+export interface NpmplusStatusCount {
+  code: string;
+  label: string;
+  count: number;
+}
+
+export interface NpmplusHostCount {
+  host: string;
+  count: number;
+  errors: number;
+  avgMs: number;
+}
+
+export interface NpmplusMetricsResponse {
+  source: "npmplus";
+  range: RangeKey;
+  generatedAt: string;
+  logFile: string;
+  kpis: Kpi[];
+  series: MetricSeries[];
+  statuses: NpmplusStatusCount[];
+  hosts: NpmplusHostCount[];
+  topUris: Array<{ uri: string; count: number; errors: number }>;
+  totalRequests: number;
+  totalErrors: number;
+  partial?: boolean;
+}
+
+export interface NpmplusLogsResponse {
+  source: "npmplus";
+  kind: "access" | "error";
+  range: RangeKey;
+  generatedAt: string;
+  rows: NpmplusAccessLogRow[] | NpmplusErrorLogRow[];
+  partial: boolean;
+}
+
+export interface NpmplusBlockRule {
+  address: string;
+  line: string;
+}
+
+export interface NpmplusRulesResponse {
+  source: "npmplus";
+  configured: boolean;
+  blockFile: string;
+  reloadConfigured: boolean;
+  rules: NpmplusBlockRule[];
+  generatedAt: string;
+}
+
+export interface NpmplusBlockResult {
+  ok: boolean;
+  rule: NpmplusBlockRule;
+  warning?: string;
 }

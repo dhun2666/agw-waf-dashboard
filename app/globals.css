@@ -1099,6 +1099,101 @@ a:hover {
   font-size: 10px;
 }
 
+.status-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.status-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.status-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-dim);
+  font-size: 10px;
+}
+
+.status-bar-head strong {
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 650;
+}
+
+.status-bar-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.status-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.35s ease;
+}
+
+.host-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.host-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+.host-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.host-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.host-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.host-meta {
+  margin-top: 3px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.host-bar-track {
+  width: 78px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.host-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--blue));
+}
+
 .skeleton {
   position: relative;
   overflow: hidden;

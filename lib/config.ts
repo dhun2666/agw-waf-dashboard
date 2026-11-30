@@ -13,6 +13,11 @@ export interface DashboardConfig {
   logSchema: "resource" | "classic";
   accessLogTable: string;
   wafLogTable: string;
+  npmplusLogDir: string;
+  npmplusAccessLog: string;
+  npmplusErrorLog: string;
+  npmplusBlockFile: string;
+  npmplusReloadCommand: string;
   tenantId: string;
   clientId: string;
   clientSecret: string;
@@ -28,6 +33,9 @@ export function getConfig(): DashboardConfig {
   const appGatewayName = value("AZURE_APP_GATEWAY_NAME");
   const workspaceId = value("AZURE_LOG_ANALYTICS_WORKSPACE_ID");
   const explicitDemo = value("AZURE_DEMO_MODE").toLowerCase();
+  const npmplusLogDir = value("NPMPLUS_LOG_DIR");
+  const npmplusAccessLog = value("NPMPLUS_ACCESS_LOG") || (npmplusLogDir ? `${npmplusLogDir}/access.log` : "");
+  const npmplusErrorLog = value("NPMPLUS_ERROR_LOG") || (npmplusLogDir ? `${npmplusLogDir}/error.log` : "");
 
   const missingCore = [subscriptionId, resourceGroup, appGatewayName].filter((v) => !v).length > 0;
   const demo = explicitDemo === "1" || explicitDemo === "true" || missingCore;
@@ -47,6 +55,11 @@ export function getConfig(): DashboardConfig {
     logSchema: value("AZURE_LOG_SCHEMA", "resource").toLowerCase() === "classic" ? "classic" : "resource",
     accessLogTable: value("AZURE_ACCESS_LOG_TABLE", "AGWAccessLogs"),
     wafLogTable: value("AZURE_WAF_LOG_TABLE", "AGWFirewallLogs"),
+    npmplusLogDir,
+    npmplusAccessLog,
+    npmplusErrorLog,
+    npmplusBlockFile: value("NPMPLUS_BLOCK_FILE", "/data/custom_nginx/server_proxy.conf"),
+    npmplusReloadCommand: value("NPMPLUS_RELOAD_COMMAND", ""),
     tenantId: value("AZURE_TENANT_ID"),
     clientId: value("AZURE_CLIENT_ID"),
     clientSecret: value("AZURE_CLIENT_SECRET"),

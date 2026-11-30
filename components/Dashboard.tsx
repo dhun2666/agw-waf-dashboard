@@ -190,6 +190,10 @@ export default function Dashboard() {
             <span className={`status-dot ${demo ? "demo" : error ? "error" : ""}`} />
             {demo ? "Demo" : error ? "Degraded" : "Live"}
           </span>
+          <a className="btn" href="/npmplus">
+            <Icon name="layers" size={14} />
+            <span>NPMplus</span>
+          </a>
           <button className="btn" type="button" onClick={refreshAll} disabled={refreshing} title="Refresh all data">
             {refreshing ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
             <span>Refresh</span>
