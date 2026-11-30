@@ -1,0 +1,13 @@
+services:
+  agw-waf-dashboard:
+    build: .
+    image: agw-waf-dashboard:local
+    container_name: agw-waf-dashboard
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"

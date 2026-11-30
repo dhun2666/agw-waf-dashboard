@@ -1,0 +1,39 @@
+{
+  "name": "agw-waf-dashboard",
+  "version": "0.1.0",
+  "description": "Open-source Azure Application Gateway and WAF observability dashboard with metrics, logs and one-click custom block rules.",
+  "license": "MIT",
+  "private": false,
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@azure/arm-network": "39.2.0",
+    "@azure/identity": "4.14.1",
+    "@azure/monitor-query-logs": "^1.0.0",
+    "@azure/monitor-query-metrics": "^1.0.0",
+    "next": "15.5.29",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "typescript": "5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dhun2666/agw-waf-dashboard.git"
+  },
+  "homepage": "https://github.com/dhun2666/agw-waf-dashboard",
+  "bugs": {
+    "url": "https://github.com/dhun2666/agw-waf-dashboard/issues"
+  }
+}
