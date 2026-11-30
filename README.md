@@ -1,5 +1,8 @@
 # AGW / WAF Command Center
 
+[![CI](https://github.com/dhun2666/agw-waf-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/dhun2666/agw-waf-dashboard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4de3c1.svg)](LICENSE)
+
 An open-source dashboard for **Azure Application Gateway** and **Web Application Firewall** that puts metrics, logs and custom blocking rules in one place.
 
 Built for Application Gateway **v2** and WAF **v2**. It is not affiliated with Microsoft.
