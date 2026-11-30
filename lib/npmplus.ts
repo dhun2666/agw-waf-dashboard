@@ -1,7 +1,8 @@
 import { exec } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { gunzipSync } from "node:zlib";
 import type { DashboardConfig } from "./config";
 import { compact, deltaText, ms, number, percent, rangeOption, rangeStart } from "./format";
 import type {
@@ -100,13 +101,53 @@ export function parseErrorLine(line: string): NpmplusErrorLogRow | null {
   };
 }
 
-async function readLines(path: string): Promise<{ lines: string[]; partial: boolean }> {
+interface LogRead {
+  lines: string[];
+  files: string[];
+  partial: boolean;
+}
+
+async function listLogFiles(path: string): Promise<string[]> {
+  const dir = dirname(path);
+  const base = basename(path);
   try {
-    const text = await readFile(path, "utf8");
-    return { lines: text.split(/\r?\n/).filter(Boolean), partial: false };
+    const names = await readdir(dir);
+    const candidates = names.filter((name) => {
+      if (name === base) return true;
+      if (!name.startsWith(`${base}.`)) return false;
+      return /^\d+(?:\.gz)?$/.test(name.slice(base.length + 1));
+    });
+    return candidates
+      .sort((a, b) => {
+        if (a === base) return 1;
+        if (b === base) return -1;
+        const rotation = (name: string) => Number(name.slice(base.length + 1).replace(/\.gz$/, ""));
+        return rotation(a) - rotation(b);
+      })
+      .map((name) => join(dir, name));
   } catch {
-    return { lines: [], partial: true };
+    return [path];
   }
+}
+
+async function readOneLog(path: string): Promise<{ lines: string[]; ok: boolean }> {
+  try {
+    const buffer = await readFile(path);
+    const text = path.endsWith(".gz") ? gunzipSync(buffer).toString("utf8") : buffer.toString("utf8");
+    return { lines: text.split(/\r?\n/).filter(Boolean), ok: true };
+  } catch {
+    return { lines: [], ok: false };
+  }
+}
+
+async function readLogLines(path: string): Promise<LogRead> {
+  const files = await listLogFiles(path);
+  const results = await Promise.all(files.map(readOneLog));
+  return {
+    lines: results.flatMap((result) => result.lines),
+    files: files.map((file) => basename(file)),
+    partial: results.some((result) => !result.ok),
+  };
 }
 
 function filterAccess(rows: NpmplusAccessLogRow[], start: Date, end: Date): NpmplusAccessLogRow[] {
@@ -123,14 +164,14 @@ function filterErrors(rows: NpmplusErrorLogRow[], start: Date, end: Date): Npmpl
   });
 }
 
-async function accessRows(config: DashboardConfig): Promise<{ rows: NpmplusAccessLogRow[]; partial: boolean }> {
-  const { lines, partial } = await readLines(config.npmplusAccessLog);
-  return { rows: lines.map(parseAccessLine).filter((row): row is NpmplusAccessLogRow => Boolean(row)), partial };
+async function accessRows(config: DashboardConfig): Promise<{ rows: NpmplusAccessLogRow[]; partial: boolean; files: string[] }> {
+  const { lines, partial, files } = await readLogLines(config.npmplusAccessLog);
+  return { rows: lines.map(parseAccessLine).filter((row): row is NpmplusAccessLogRow => Boolean(row)), partial, files };
 }
 
-async function errorRows(config: DashboardConfig): Promise<{ rows: NpmplusErrorLogRow[]; partial: boolean }> {
-  const { lines, partial } = await readLines(config.npmplusErrorLog);
-  return { rows: lines.map(parseErrorLine).filter((row): row is NpmplusErrorLogRow => Boolean(row)), partial };
+async function errorRows(config: DashboardConfig): Promise<{ rows: NpmplusErrorLogRow[]; partial: boolean; files: string[] }> {
+  const { lines, partial, files } = await readLogLines(config.npmplusErrorLog);
+  return { rows: lines.map(parseErrorLine).filter((row): row is NpmplusErrorLogRow => Boolean(row)), partial, files };
 }
 
 function bucketMs(range: RangeKey): number {
@@ -168,9 +209,12 @@ function seriesFromBuckets(
 
 export async function npmplusMetrics(config: DashboardConfig, range: RangeKey): Promise<NpmplusMetricsResponse> {
   if (!config.npmplusAccessLog) throw new Error("NPMPLUS_LOG_DIR or NPMPLUS_ACCESS_LOG is required");
-  const { rows: allRows, partial } = await accessRows(config);
+  const { rows: allRows, partial, files } = await accessRows(config);
   const end = new Date();
-  const start = rangeStart(range);
+  const earliest = allRows.length
+    ? new Date(Math.min(...allRows.map((row) => new Date(row.time).getTime())))
+    : new Date(end.getTime() - 24 * 60 * 60_000);
+  const start = range === "all" ? earliest : rangeStart(range);
   const rows = filterAccess(allRows, start, end);
   const buckets = buildBuckets(range, start, end);
   const requests = new Array(buckets.count).fill(0);
@@ -241,7 +285,7 @@ export async function npmplusMetrics(config: DashboardConfig, range: RangeKey): 
       label: "Requests",
       value: compact(totalRequests),
       raw: totalRequests,
-      hint: "NPMplus access.log · selected window",
+      hint: "NPMplus access.log + rotated · selected window",
       tone: "neutral",
       delta: deltaText(secondHalfCount, firstHalfCount),
     },
@@ -258,7 +302,7 @@ export async function npmplusMetrics(config: DashboardConfig, range: RangeKey): 
       label: "Avg request time",
       value: ms(avgMs),
       raw: avgMs,
-      hint: "Upstream request time · access.log",
+      hint: "Upstream request time · access.log + rotated",
       tone: avgMs > 500 ? "bad" : avgMs > 200 ? "warn" : "good",
     },
     {
@@ -274,7 +318,7 @@ export async function npmplusMetrics(config: DashboardConfig, range: RangeKey): 
       label: "Bytes sent",
       value: compact(totalBytes),
       raw: totalBytes,
-      hint: "Sent bytes · access.log",
+      hint: "Sent bytes · access.log + rotated",
       tone: "neutral",
     },
   ];
@@ -284,6 +328,7 @@ export async function npmplusMetrics(config: DashboardConfig, range: RangeKey): 
     range,
     generatedAt: new Date().toISOString(),
     logFile: config.npmplusAccessLog,
+    files,
     kpis,
     series: [
       seriesFromBuckets(buckets, requests, "requests", "Requests", "count"),
@@ -300,19 +345,40 @@ export async function npmplusMetrics(config: DashboardConfig, range: RangeKey): 
   } as NpmplusMetricsResponse;
 }
 
-export async function npmplusLogs(config: DashboardConfig, range: RangeKey, kind: "access" | "error"): Promise<NpmplusLogsResponse> {
+export async function npmplusLogs(
+  config: DashboardConfig,
+  range: RangeKey,
+  kind: "access" | "error",
+  limitInput = 500,
+  offsetInput = 0,
+): Promise<NpmplusLogsResponse> {
+  const limit = Math.min(2000, Math.max(1, Math.trunc(limitInput) || 500));
+  const offset = Math.max(0, Math.trunc(offsetInput) || 0);
   const end = new Date();
-  const start = rangeStart(range);
-  if (kind === "access") {
-    if (!config.npmplusAccessLog) throw new Error("NPMPLUS_LOG_DIR or NPMPLUS_ACCESS_LOG is required");
-    const { rows, partial } = await accessRows(config);
-    const filtered = filterAccess(rows, start, end).sort((a, b) => b.time.localeCompare(a.time)).slice(0, 200);
-    return { source: "npmplus", kind, range, generatedAt: new Date().toISOString(), rows: filtered, partial };
-  }
-  if (!config.npmplusErrorLog) throw new Error("NPMPLUS_LOG_DIR or NPMPLUS_ERROR_LOG is required");
-  const { rows, partial } = await errorRows(config);
-  const filtered = filterErrors(rows, start, end).sort((a, b) => b.time.localeCompare(a.time)).slice(0, 200);
-  return { source: "npmplus", kind, range, generatedAt: new Date().toISOString(), rows: filtered, partial };
+
+  const source = kind === "access" ? accessRows(config) : errorRows(config);
+  const { rows, partial, files } = await source;
+  const earliest = rows.length
+    ? new Date(Math.min(...rows.map((row) => new Date(row.time).getTime())))
+    : new Date(end.getTime() - 24 * 60 * 60_000);
+  const start = range === "all" ? earliest : rangeStart(range);
+  const filtered = (kind === "access" ? filterAccess(rows as NpmplusAccessLogRow[], start, end) : filterErrors(rows as NpmplusErrorLogRow[], start, end))
+    .sort((a, b) => b.time.localeCompare(a.time));
+  const page = filtered.slice(offset, offset + limit);
+
+  return {
+    source: "npmplus",
+    kind,
+    range,
+    generatedAt: new Date().toISOString(),
+    rows: page,
+    partial,
+    total: filtered.length,
+    limit,
+    offset,
+    hasMore: offset + page.length < filtered.length,
+    files,
+  } as NpmplusLogsResponse;
 }
 
 async function readBlockRules(path: string): Promise<NpmplusBlockRule[]> {

@@ -13,6 +13,7 @@ An open-source observability dashboard for **NPMplus** (Nginx Proxy Manager Plus
 - Error log table: time, level, client, server, message.
 - Metrics derived from `access.log`: request count, 5xx rate, average request time, active hosts, bytes sent.
 - Request-volume chart, status mix (2xx/3xx/4xx/5xx), top hosts and top URIs.
+- **All logs** range across the current file and rotated files (`access.log.1`, `.2`, `.3`, optional `.gz`), with 500-row pagination and a **Load more** action.
 - IP/CIDR deny rules written to `server_proxy.conf` (global to all NPMplus proxy hosts), with optional automatic Nginx reload.
 
 No external API token required.
@@ -41,6 +42,7 @@ The NPMplus container on MS-01 writes:
 
 - `/data/nginx/logs/access.log`
 - `/data/nginx/logs/error.log`
+- `/data/nginx/logs/access.log.1` … `.3`, and `error.log.1` … `.3` (rotated files)
 - custom includes under `/data/custom_nginx/` (including `server_proxy.conf`)
 
 Set in `.env.local`:
@@ -80,8 +82,8 @@ The **Block an IP** panel writes `deny <IP/CIDR>;` to `server_proxy.conf` and op
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/status` | NPMplus source paths and reload configuration |
-| `GET` | `/api/npmplus/metrics?range=1h` | Metrics derived from NPMplus access.log; ranges `15m`, `1h`, `6h`, `24h` |
-| `GET` | `/api/npmplus/logs?type=access\|error&range=1h` | NPMplus access or error log rows |
+| `GET` | `/api/npmplus/metrics?range=1h` | Metrics derived from NPMplus access.log; ranges `15m`, `1h`, `6h`, `24h`, `all` |
+| `GET` | `/api/npmplus/logs?type=access\|error&range=1h&limit=500&offset=0` | NPMplus access or error log rows; `limit` max 2000 |
 | `GET` | `/api/npmplus/rules` | NPMplus deny rules from the block file |
 | `POST` | `/api/npmplus/block` | Add `deny <address>;` |
 | `DELETE` | `/api/npmplus/block?address=…` | Remove a deny line |
@@ -126,10 +128,10 @@ docker run --rm -p 3020:3000 --env-file .env.local npmplus-lens
 
 ## Limitations
 
-- NPMplus metrics are derived from the current `access.log`; rotated files are not merged yet.
+- NPMplus metrics are derived from the current and rotated `access.log` files; retention is controlled by NPMplus logrotate (currently four daily files).
 - NPMplus `error.log` timestamps are parsed as `+09:00`; adjust `parseErrorTime` if the container TZ changes.
 - The NPMplus block is global (`server_proxy.conf`), not per proxy host.
-- NPMplus log reads are bounded to the latest 200 rows in the UI; metrics use the whole selected window from the current file.
+- NPMplus log reads are paginated at 500 rows per page; use **Load more** or the API `limit`/`offset` parameters.
 - No built-in auth; use a reverse proxy/SSO for production.
 
 ## Development

@@ -1,4 +1,4 @@
-export type RangeKey = "15m" | "1h" | "6h" | "24h";
+export type RangeKey = "15m" | "1h" | "6h" | "24h" | "all";
 
 export interface SeriesPoint {
   t: string;
@@ -77,6 +77,7 @@ export interface NpmplusMetricsResponse {
   range: RangeKey;
   generatedAt: string;
   logFile: string;
+  files?: string[];
   kpis: Kpi[];
   series: MetricSeries[];
   statuses: NpmplusStatusCount[];
@@ -92,8 +93,13 @@ export interface NpmplusLogsResponse {
   kind: "access" | "error";
   range: RangeKey;
   generatedAt: string;
-  rows: NpmplusAccessLogRow[] | NpmplusErrorLogRow[];
+  rows: Array<NpmplusAccessLogRow | NpmplusErrorLogRow>;
   partial: boolean;
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+  files: string[];
 }
 
 export interface NpmplusBlockRule {

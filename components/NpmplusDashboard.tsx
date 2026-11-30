@@ -53,6 +53,7 @@ export default function NpmplusDashboard() {
   const [kind, setKind] = useState<"access" | "error">("access");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -62,6 +63,7 @@ export default function NpmplusDashboard() {
   const accessPath = status?.npmplus.accessLog ?? metrics?.logFile ?? "not configured";
   const blockFile = status?.npmplus.blockFile ?? "/data/custom_nginx/server_proxy.conf";
   const reloadConfigured = status?.npmplus.reloadConfigured ?? false;
+  const rangeLabel = RANGE_OPTIONS.find((option) => option.key === range)?.label ?? range;
 
   function notify(message: string, type: "ok" | "error" = "ok") {
     setToast({ message, type });
@@ -89,9 +91,24 @@ export default function NpmplusDashboard() {
 
   async function loadLogs(nextKind = kind, nextRange = range) {
     try {
-      setLogs(await fetchJson<NpmplusLogsResponse>(`/api/npmplus/logs?type=${nextKind}&range=${nextRange}`));
+      setLogs(await fetchJson<NpmplusLogsResponse>(`/api/npmplus/logs?type=${nextKind}&range=${nextRange}&limit=500&offset=0`));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not read NPMplus logs");
+    }
+  }
+
+  async function loadMore() {
+    if (!logs?.hasMore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await fetchJson<NpmplusLogsResponse>(
+        `/api/npmplus/logs?type=${kind}&range=${range}&limit=500&offset=${logs.rows.length}`,
+      );
+      setLogs((current) => (current ? { ...next, rows: [...current.rows, ...next.rows] } : next));
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Could not load more NPMplus logs");
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -217,7 +234,7 @@ export default function NpmplusDashboard() {
             <Icon name="server" size={12} />
             <strong>MS-01 · NPMplus</strong>
             <span>·</span>
-            <span>{range}</span>
+            <span>{rangeLabel}</span>
           </div>
           <div className="meta-line">
             <Icon name="clock" size={12} />
@@ -288,7 +305,7 @@ export default function NpmplusDashboard() {
                   <Icon name="activity" size={16} />
                   Request volume
                 </div>
-                <p className="card-sub">NPMplus access.log · request count and 5xx errors</p>
+                <p className="card-sub">NPMplus access.log + rotated files · request count and 5xx errors</p>
               </div>
               <div className="legend">
                 <span className="legend-item">
@@ -327,7 +344,7 @@ export default function NpmplusDashboard() {
                   <Icon name="terminal" size={16} />
                   NPMplus logs
                 </div>
-                <p className="card-sub" style={{ marginTop: 4 }}>access.log / error.log · latest 200 rows</p>
+                <p className="card-sub" style={{ marginTop: 4 }}>access.log + rotated files · 500 rows per page</p>
               </div>
               <div className="logs-tabs" role="tablist" aria-label="Log type">
                 <button className={`logs-tab ${kind === "access" ? "active" : ""}`} type="button" onClick={() => setKind("access")} role="tab" aria-selected={kind === "access"}>
@@ -348,9 +365,17 @@ export default function NpmplusDashboard() {
             ) : (
               <NpmplusLogsTable kind={kind} rows={filteredLogs} timezone={timezone} />
             )}
-            <div className="card-body" style={{ paddingTop: 0, display: "flex", justifyContent: "space-between", color: "var(--muted)", fontSize: 10 }}>
-              <span>{logs ? `${filteredLogs.length} of ${logs.rows.length} rows` : "no data"}</span>
-              <span>{logs?.partial ? "partial log read" : accessPath}</span>
+            <div className="card-body" style={{ paddingTop: 0, display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--muted)", fontSize: 10 }}>
+              <span>{logs ? `${filteredLogs.length} of ${logs.total} rows loaded` : "no data"}</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                {logs?.files.length ? <span>{logs.files.length} files</span> : null}
+                {logs?.hasMore ? (
+                  <button className="btn" type="button" onClick={loadMore} disabled={loadingMore}>
+                    {loadingMore ? <span className="spinner" /> : <Icon name="layers" size={13} />}
+                    <span>Load more</span>
+                  </button>
+                ) : null}
+              </div>
             </div>
           </section>
         </div>

@@ -5,6 +5,7 @@ export const RANGE_OPTIONS: Array<{ key: RangeKey; label: string; minutes: numbe
   { key: "1h", label: "1 hour", minutes: 60, granularity: "PT1M", ago: "1h" },
   { key: "6h", label: "6 hours", minutes: 360, granularity: "PT5M", ago: "6h" },
   { key: "24h", label: "24 hours", minutes: 1440, granularity: "PT15M", ago: "24h" },
+  { key: "all", label: "All logs", minutes: 0, granularity: "PT15M", ago: "all" },
 ];
 
 export function normalizeRange(input: string | null): RangeKey {
@@ -16,6 +17,7 @@ export function rangeOption(range: RangeKey) {
 }
 
 export function rangeStart(range: RangeKey): Date {
+  if (range === "all") return new Date(0);
   return new Date(Date.now() - rangeOption(range).minutes * 60_000);
 }
 
