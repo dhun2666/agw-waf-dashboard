@@ -5,7 +5,6 @@ import type {
   DashboardStatus,
   NpmplusAccessLogRow,
   NpmplusBlockResult,
-  NpmplusBlockRule,
   NpmplusErrorLogRow,
   NpmplusLogsResponse,
   NpmplusMetricsResponse,
@@ -178,10 +177,6 @@ export default function NpmplusDashboard() {
             <span className={`status-dot ${error ? "error" : status?.npmplus.configured ? "" : "demo"}`} />
             {error ? "Degraded" : status?.npmplus.configured ? "Live logs" : "No source"}
           </span>
-          <a className="btn" href="/azure">
-            <Icon name="globe" size={14} />
-            <span>Azure AGW</span>
-          </a>
           <button className="btn" type="button" onClick={refreshAll} disabled={refreshing} title="Refresh all data">
             {refreshing ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
             <span>Refresh</span>
@@ -199,8 +194,8 @@ export default function NpmplusDashboard() {
             Every request through <span>NPMplus</span>, in one view.
           </h1>
           <p>
-            Access and error logs from the MS-01 proxy, parsed into the same request/status/latency shape as an Application
-            Gateway access log — plus a direct IP deny action.
+            Access and error logs from the MS-01 proxy, parsed into request, status and latency metrics — plus a direct IP
+            deny action.
           </p>
         </div>
         <div className="hero-meta">

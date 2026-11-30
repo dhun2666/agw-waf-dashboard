@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking a look at AGW / WAF Command Center.
+Thanks for taking a look at NPMplus Edge Lens.
 
 ## Local setup
 
@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-The dashboard runs in demo mode until Azure identifiers are present in `.env.local`.
+Point `NPMPLUS_LOG_DIR` at a directory containing real `access.log` / `error.log` files, or mount the MS-01 NPMplus log path.
 
 ## Checks before opening a PR
 
@@ -18,20 +18,20 @@ npm run typecheck
 npm run build
 ```
 
-Please keep changes focused. If you add an Azure call, document the exact RBAC permission it needs in the README.
+Please keep changes focused. Document any new environment variable in the README.
 
 ## Good first issues
 
-- WAF v1 metric mapping
+- Merge rotated `access.log` files
+- Per-proxy-host deny rules
+- Error-log timezone configuration
 - Additional access-log columns
-- Per-listener / per-backend filters
-- Rate-limit custom rules
 - Optional dashboard authentication
 
 ## Style
 
 - TypeScript, strict mode.
-- Server-side Azure calls live in `lib/azure.ts`; route handlers stay thin.
+- NPMplus log parsing lives in `lib/npmplus.ts`; route handlers stay thin.
 - UI is plain CSS in `app/globals.css`; no UI framework.
 - No secrets in source. Use `.env.local`.
 

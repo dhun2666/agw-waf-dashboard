@@ -1,7 +1,7 @@
 {
-  "name": "agw-waf-dashboard",
-  "version": "0.2.0",
-  "description": "Open-source Azure Application Gateway / WAF and NPMplus observability dashboard with metrics, logs and block actions.",
+  "name": "npmplus-lens",
+  "version": "0.3.0",
+  "description": "Open-source NPMplus (Nginx Proxy Manager Plus) observability dashboard: access/error logs, metrics and global IP deny rules.",
   "license": "MIT",
   "private": false,
   "engines": {
@@ -14,10 +14,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@azure/arm-network": "39.2.0",
-    "@azure/identity": "4.14.1",
-    "@azure/monitor-query-logs": "^1.0.0",
-    "@azure/monitor-query-metrics": "^1.0.0",
     "next": "15.5.29",
     "react": "19.3.1",
     "react-dom": "19.3.1"
