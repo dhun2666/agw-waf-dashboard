@@ -1,6 +1,6 @@
 {
   "name": "agw-waf-dashboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open-source Azure Application Gateway / WAF and NPMplus observability dashboard with metrics, logs and block actions.",
   "license": "MIT",
   "private": false,
