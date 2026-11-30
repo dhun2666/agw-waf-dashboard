@@ -1,6 +1,6 @@
 {
   "name": "npmplus-lens",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Open-source NPMplus (Nginx Proxy Manager Plus) observability dashboard: access/error logs, metrics and global IP deny rules.",
   "license": "MIT",
   "private": false,

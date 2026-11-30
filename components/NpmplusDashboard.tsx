@@ -52,8 +52,13 @@ export default function NpmplusDashboard() {
   const [range, setRange] = useState<RangeKey>("1h");
   const [kind, setKind] = useState<"access" | "error">("access");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [hostFilter, setHostFilter] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
+  const [pageSize, setPageSize] = useState(500);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [blockAddress, setBlockAddress] = useState("");
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -89,27 +94,73 @@ export default function NpmplusDashboard() {
     }
   }
 
-  async function loadLogs(nextKind = kind, nextRange = range) {
+  function logQuery(nextKind = kind, nextRange = range, offset = 0) {
+    const params = new URLSearchParams({
+      type: nextKind,
+      range: nextRange,
+      limit: String(pageSize),
+      offset: String(offset),
+    });
+    if (statusFilter) params.set("status", statusFilter);
+    if (hostFilter) params.set("host", hostFilter);
+    if (levelFilter) params.set("level", levelFilter);
+    if (search.trim()) params.set("q", search.trim());
+    return params.toString();
+  }
+
+  async function loadLogs(nextKind = kind, nextRange = range, offset = 0) {
     try {
-      setLogs(await fetchJson<NpmplusLogsResponse>(`/api/npmplus/logs?type=${nextKind}&range=${nextRange}&limit=500&offset=0`));
+      setLogs(await fetchJson<NpmplusLogsResponse>(`/api/npmplus/logs?${logQuery(nextKind, nextRange, offset)}`));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not read NPMplus logs");
     }
   }
 
-  async function loadMore() {
-    if (!logs?.hasMore || loadingMore) return;
-    setLoadingMore(true);
+  async function loadPage(offset: number) {
+    if (pageLoading) return;
+    setPageLoading(true);
     try {
-      const next = await fetchJson<NpmplusLogsResponse>(
-        `/api/npmplus/logs?type=${kind}&range=${range}&limit=500&offset=${logs.rows.length}`,
-      );
-      setLogs((current) => (current ? { ...next, rows: [...current.rows, ...next.rows] } : next));
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load more NPMplus logs");
+      await loadLogs(kind, range, offset);
     } finally {
-      setLoadingMore(false);
+      setPageLoading(false);
     }
+  }
+
+  function clearFilters() {
+    setStatusFilter("");
+    setHostFilter("");
+    setLevelFilter("");
+    setSearch("");
+  }
+
+  function exportCsv() {
+    const rows = logs?.rows ?? [];
+    if (!rows.length) return;
+    const header =
+      kind === "access"
+        ? ["time", "host", "client_ip", "method", "uri", "status", "request_ms", "bytes"]
+        : ["time", "level", "client", "server", "message"];
+    const escape = (value: unknown) => {
+      const text = String(value ?? "");
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const lines = rows.map((row) => {
+      if (kind === "access") {
+        const access = row as NpmplusAccessLogRow;
+        return [access.time, access.host, access.clientIp, access.method, access.uri, access.status, Math.round(access.requestTime * 1000), access.sentBytes].map(escape);
+      }
+      const err = row as NpmplusErrorLogRow;
+      return [err.time, err.level, err.client, err.server, err.message].map(escape);
+    });
+    const csv = [header, ...lines].map((line) => line.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `npmplus-${kind}-${range}-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    notify(`Exported ${rows.length} ${kind} rows to CSV.`, "ok");
   }
 
   async function loadRules() {
@@ -122,7 +173,7 @@ export default function NpmplusDashboard() {
 
   async function refreshAll() {
     setRefreshing(true);
-    await Promise.all([loadStatus(), loadMetrics(), loadLogs(), loadRules()]);
+    await Promise.all([loadStatus(), loadMetrics(), loadLogs(kind, range, logs?.offset ?? 0), loadRules()]);
     setRefreshing(false);
     setLoading(false);
   }
@@ -133,37 +184,33 @@ export default function NpmplusDashboard() {
 
   useEffect(() => {
     void loadMetrics(range);
-    void loadLogs(kind, range);
-  }, [range, kind]);
+  }, [range]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadLogs(kind, range, 0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [range, kind, statusFilter, hostFilter, levelFilter, search, pageSize]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       void loadMetrics(range);
-      void loadLogs(kind, range);
+      void loadLogs(kind, range, logs?.offset ?? 0);
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [range, kind]);
+  }, [range, kind, statusFilter, hostFilter, levelFilter, search, pageSize, logs?.offset]);
 
-  const filteredLogs = useMemo(() => {
-    if (!logs) return [];
-    const needle = search.trim().toLowerCase();
-    if (!needle) return logs.rows;
-    return logs.rows.filter((row) => {
-      if (kind === "access") {
-        const access = row as NpmplusAccessLogRow;
-        return [access.host, access.clientIp, access.method, access.uri, access.status, access.referer, access.userAgent].some((value) =>
-          String(value ?? "").toLowerCase().includes(needle),
-        );
-      }
-      const err = row as NpmplusErrorLogRow;
-      return [err.level, err.client, err.server, err.message, err.raw].some((value) => String(value ?? "").toLowerCase().includes(needle));
-    });
-  }, [logs, search, kind]);
-
+  const filteredLogs = logs?.rows ?? [];
   const trafficSeries = useMemo(() => metrics?.series.filter((series) => series.key === "requests" || series.key === "failed") ?? [], [metrics]);
   const latencySeries = useMemo(() => metrics?.series.filter((series) => series.key === "latency") ?? [], [metrics]);
   const maxHost = Math.max(1, ...(metrics?.hosts.map((host) => host.count) ?? [1]));
   const totalStatuses = Math.max(1, metrics?.statuses.reduce((sum, item) => sum + item.count, 0) ?? 1);
+  const hostOptions = metrics?.hosts.map((host) => host.host) ?? [];
+  if (hostFilter && !hostOptions.includes(hostFilter)) hostOptions.push(hostFilter);
+  const totalPages = logs ? Math.max(1, Math.ceil(logs.total / logs.limit)) : 1;
+  const currentPage = logs ? Math.floor(logs.offset / logs.limit) + 1 : 1;
+  const hasFilters = Boolean(statusFilter || hostFilter || levelFilter || search.trim());
 
   function onCreated(result: NpmplusBlockResult) {
     setRules((current) => {
@@ -344,7 +391,7 @@ export default function NpmplusDashboard() {
                   <Icon name="terminal" size={16} />
                   NPMplus logs
                 </div>
-                <p className="card-sub" style={{ marginTop: 4 }}>access.log + rotated files · 500 rows per page</p>
+                <p className="card-sub" style={{ marginTop: 4 }}>access.log + rotated files · {pageSize} rows per page</p>
               </div>
               <div className="logs-tabs" role="tablist" aria-label="Log type">
                 <button className={`logs-tab ${kind === "access" ? "active" : ""}`} type="button" onClick={() => setKind("access")} role="tab" aria-selected={kind === "access"}>
@@ -354,27 +401,92 @@ export default function NpmplusDashboard() {
                   Error
                 </button>
               </div>
+            </div>
+            <div className="logs-toolbar">
+              <div className="filter-chips" role="group" aria-label={kind === "access" ? "Status filter" : "Level filter"}>
+                {kind === "access"
+                  ? ["", "2xx", "3xx", "4xx", "5xx"].map((value) => (
+                      <button
+                        key={value || "all"}
+                        type="button"
+                        className={`filter-chip ${statusFilter === value ? "active" : ""}`}
+                        onClick={() => setStatusFilter(value)}
+                      >
+                        {value || "All"}
+                      </button>
+                    ))
+                  : ["", "error", "warn", "notice", "info"].map((value) => (
+                      <button
+                        key={value || "all"}
+                        type="button"
+                        className={`filter-chip ${levelFilter === value ? "active" : ""}`}
+                        onClick={() => setLevelFilter(value)}
+                      >
+                        {value ? value[0].toUpperCase() + value.slice(1) : "All"}
+                      </button>
+                    ))}
+              </div>
+              {kind === "access" && (
+                <select className="filter-select" value={hostFilter} onChange={(event) => setHostFilter(event.target.value)} aria-label="Filter by host">
+                  <option value="">All hosts</option>
+                  {hostOptions.map((host) => (
+                    <option key={host} value={host}>
+                      {host}
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="search">
                 <Icon name="search" size={13} />
-                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="filter host, IP, URI, rule…" aria-label="Filter logs" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="search all logs…"
+                  aria-label="Search all logs"
+                />
               </div>
+              <button className="btn" type="button" onClick={clearFilters} disabled={!hasFilters}>
+                <Icon name="x" size={13} />
+                <span>Clear</span>
+              </button>
             </div>
             {logs?.partial && <div className="partial-note">One of the NPMplus log files could not be read; the table may be incomplete.</div>}
             {loading && !logs ? (
               <div className="empty-state"><span className="spinner" style={{ color: "var(--blue)" }} /></div>
             ) : (
-              <NpmplusLogsTable kind={kind} rows={filteredLogs} timezone={timezone} />
+              <NpmplusLogsTable
+                kind={kind}
+                rows={filteredLogs}
+                timezone={timezone}
+                onHostClick={(host) => setHostFilter(host)}
+                onBlockIp={(ip) => {
+                  setBlockAddress(ip);
+                  notify(`${ip} ready in the Block panel.`, "ok");
+                }}
+              />
             )}
-            <div className="card-body" style={{ paddingTop: 0, display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--muted)", fontSize: 10 }}>
-              <span>{logs ? `${filteredLogs.length} of ${logs.total} rows loaded` : "no data"}</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div className="logs-footer">
+              <div className="logs-footer-meta">
+                <span>{logs ? `${filteredLogs.length} shown · ${logs.total} matching` : "no data"}</span>
                 {logs?.files.length ? <span>{logs.files.length} files</span> : null}
-                {logs?.hasMore ? (
-                  <button className="btn" type="button" onClick={loadMore} disabled={loadingMore}>
-                    {loadingMore ? <span className="spinner" /> : <Icon name="layers" size={13} />}
-                    <span>Load more</span>
-                  </button>
-                ) : null}
+              </div>
+              <div className="logs-footer-actions">
+                <select className="filter-select" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} aria-label="Rows per page">
+                  {[100, 500, 1000, 2000].map((size) => (
+                    <option key={size} value={size}>{size} / page</option>
+                  ))}
+                </select>
+                <button className="btn btn-icon" type="button" onClick={() => loadPage(Math.max(0, (currentPage - 2) * pageSize))} disabled={pageLoading || currentPage <= 1} title="Previous page">
+                  <Icon name="arrowUpRight" size={13} style={{ transform: "rotate(-135deg)" }} />
+                </button>
+                <span className="page-indicator">Page {currentPage} / {totalPages}</span>
+                <button className="btn btn-icon" type="button" onClick={() => loadPage(currentPage * pageSize)} disabled={pageLoading || currentPage >= totalPages} title="Next page">
+                  {pageLoading ? <span className="spinner" /> : <Icon name="arrowUpRight" size={13} style={{ transform: "rotate(45deg)" }} />}
+                </button>
+                <button className="btn" type="button" onClick={exportCsv} disabled={!filteredLogs.length} title="Export current page as CSV">
+                  <Icon name="download" size={13} />
+                  <span>CSV</span>
+                </button>
               </div>
             </div>
           </section>
@@ -430,7 +542,13 @@ export default function NpmplusDashboard() {
               <div className="host-list">
                 {metrics?.hosts.length ? (
                   metrics.hosts.map((host) => (
-                    <div className="host-row" key={host.host}>
+                    <button
+                      className={`host-row ${hostFilter === host.host ? "selected" : ""}`}
+                      key={host.host}
+                      type="button"
+                      onClick={() => setHostFilter(host.host)}
+                      title={`Filter logs by ${host.host}`}
+                    >
                       <div className="host-main">
                         <div className="host-name" title={host.host}>{host.host}</div>
                         <div className="host-meta">
@@ -440,7 +558,7 @@ export default function NpmplusDashboard() {
                       <div className="host-bar-track">
                         <div className="host-bar-fill" style={{ width: `${(host.count / maxHost) * 100}%` }} />
                       </div>
-                    </div>
+                    </button>
                   ))
                 ) : (
                   <div className="empty-state" style={{ minHeight: 80 }}>No host data in this window.</div>
@@ -453,6 +571,7 @@ export default function NpmplusDashboard() {
             rules={rules?.rules ?? []}
             blockFile={blockFile}
             reloadConfigured={reloadConfigured}
+            initialAddress={blockAddress}
             onCreated={onCreated}
             onDeleted={onDeleted}
             notify={notify}

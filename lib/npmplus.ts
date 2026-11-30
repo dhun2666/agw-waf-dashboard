@@ -164,6 +164,36 @@ function filterErrors(rows: NpmplusErrorLogRow[], start: Date, end: Date): Npmpl
   });
 }
 
+interface LogFilters {
+  status?: string;
+  host?: string;
+  level?: string;
+  q?: string;
+}
+
+function matchesAccessFilter(row: NpmplusAccessLogRow, filters: LogFilters): boolean {
+  if (filters.status && `${Math.floor(row.status / 100)}xx` !== filters.status) return false;
+  if (filters.host && row.host.toLowerCase() !== filters.host.toLowerCase()) return false;
+  if (filters.q) {
+    const needle = filters.q.toLowerCase();
+    return [row.host, row.clientIp, row.method, row.uri, row.status, row.referer, row.userAgent].some((value) =>
+      String(value ?? "").toLowerCase().includes(needle),
+    );
+  }
+  return true;
+}
+
+function matchesErrorFilter(row: NpmplusErrorLogRow, filters: LogFilters): boolean {
+  if (filters.level && row.level.toLowerCase() !== filters.level.toLowerCase()) return false;
+  if (filters.q) {
+    const needle = filters.q.toLowerCase();
+    return [row.level, row.client, row.server, row.message, row.raw].some((value) =>
+      String(value ?? "").toLowerCase().includes(needle),
+    );
+  }
+  return true;
+}
+
 async function accessRows(config: DashboardConfig): Promise<{ rows: NpmplusAccessLogRow[]; partial: boolean; files: string[] }> {
   const { lines, partial, files } = await readLogLines(config.npmplusAccessLog);
   return { rows: lines.map(parseAccessLine).filter((row): row is NpmplusAccessLogRow => Boolean(row)), partial, files };
@@ -351,6 +381,7 @@ export async function npmplusLogs(
   kind: "access" | "error",
   limitInput = 500,
   offsetInput = 0,
+  filters: LogFilters = {},
 ): Promise<NpmplusLogsResponse> {
   const limit = Math.min(2000, Math.max(1, Math.trunc(limitInput) || 500));
   const offset = Math.max(0, Math.trunc(offsetInput) || 0);
@@ -362,8 +393,11 @@ export async function npmplusLogs(
     ? new Date(Math.min(...rows.map((row) => new Date(row.time).getTime())))
     : new Date(end.getTime() - 24 * 60 * 60_000);
   const start = range === "all" ? earliest : rangeStart(range);
-  const filtered = (kind === "access" ? filterAccess(rows as NpmplusAccessLogRow[], start, end) : filterErrors(rows as NpmplusErrorLogRow[], start, end))
-    .sort((a, b) => b.time.localeCompare(a.time));
+  const filtered = (
+    kind === "access"
+      ? filterAccess(rows as NpmplusAccessLogRow[], start, end).filter((row) => matchesAccessFilter(row, filters))
+      : filterErrors(rows as NpmplusErrorLogRow[], start, end).filter((row) => matchesErrorFilter(row, filters))
+  ).sort((a, b) => b.time.localeCompare(a.time));
   const page = filtered.slice(offset, offset + limit);
 
   return {

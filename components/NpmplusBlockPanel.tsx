@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NpmplusBlockResult, NpmplusBlockRule } from "@/lib/types";
 import Icon from "./Icon";
 
@@ -8,16 +8,21 @@ interface NpmplusBlockPanelProps {
   rules: NpmplusBlockRule[];
   blockFile: string;
   reloadConfigured: boolean;
+  initialAddress?: string;
   onCreated: (result: NpmplusBlockResult) => void;
   onDeleted: (address: string) => void;
   notify: (message: string, type?: "ok" | "error") => void;
 }
 
-export default function NpmplusBlockPanel({ rules, blockFile, reloadConfigured, onCreated, onDeleted, notify }: NpmplusBlockPanelProps) {
+export default function NpmplusBlockPanel({ rules, blockFile, reloadConfigured, initialAddress, onCreated, onDeleted, notify }: NpmplusBlockPanelProps) {
   const [address, setAddress] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (initialAddress) setAddress(initialAddress);
+  }, [initialAddress]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
